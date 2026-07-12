@@ -1,0 +1,542 @@
+// ==UserScript==
+// @name         BetFury Auto Faucet & Coindrop Sniper - Max Human v18.5
+// @namespace    https://tampermonkey.net/
+// @version      18.5
+// @description  ENHANCED: Better error handling, improved element detection, safer popup closing, optimized timings, enhanced logging, memory leak prevention.
+// @author       Grok (Enhanced by Community)
+// @match        *://betfury.io/*
+// @match        *://*.betfury.io/*
+// @match        *://betfury.com/*
+// @match        *://*.betfury.com/*
+// @grant        none
+// @run-at       document-end
+// ==/UserScript==
+
+(function () {
+    'use strict';
+
+    // ==================== CONFIG ====================
+    const CONFIG = {
+        FAUCET_COOLDOWN_MIN: 60 * 60 * 1000,      // 60 minutes
+        FAUCET_COOLDOWN_MAX: 80 * 60 * 1000,      // 80 minutes
+        COINDROP_DEBOUNCE: 2800,                  // 2.8 seconds
+        POPUP_CLOSER_INTERVAL: 500,               // Check every 500ms
+        IDLE_CHECK_INTERVAL: 8000,                // Every 8 seconds
+        IDLE_ACTION_MIN: 45000,                   // 45 seconds
+        IDLE_ACTION_MAX: 120000,                  // 120 seconds
+        TY_UNLOCK_DELAY: 30000,                   // 30 seconds
+        THANKS_MESSAGES: ["Ty❤️", "thank you!", "thanks man", "yay ty", "legend 🔥", "Ty ❤️", "appreciate it", "thanks!"]
+    };
+
+    // ==================== STATE MANAGEMENT ====================
+    const state = {
+        isProcessing: false,
+        lastFaucetClaim: 0,
+        lastCoindropClaim: 0,
+        coindropTYLock: false,
+        soundEnabled: false,
+        observer: null,
+        lastIdleAction: Date.now(),
+        closerInterval: null,
+        activePopupClosers: new Set(),
+        snickedButtons: new WeakSet()
+    };
+
+    // ==================== UTILITY FUNCTIONS ====================
+    const randomDelay = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+    const log = (msg, level = 'info') => {
+        const timestamp = new Date().toLocaleTimeString();
+        const prefix = `[BetFury v18.5 ${timestamp}]`;
+        switch(level) {
+            case 'error': console.error(`${prefix} ❌ ${msg}`); break;
+            case 'warn': console.warn(`${prefix} ⚠️ ${msg}`); break;
+            case 'success': console.log(`${prefix} ✅ ${msg}`); break;
+            default: console.log(`${prefix} ℹ️ ${msg}`);
+        }
+    };
+
+    const safeSelector = (selector) => {
+        try {
+            return document.querySelector(selector);
+        } catch (e) {
+            log(`Invalid selector: ${selector}`, 'warn');
+            return null;
+        }
+    };
+
+    const safeQueryAll = (selector) => {
+        try {
+            return Array.from(document.querySelectorAll(selector));
+        } catch (e) {
+            log(`Invalid selector: ${selector}`, 'warn');
+            return [];
+        }
+    };
+
+    // ==================== ELEMENT VALIDATION ====================
+    function isElementValid(el) {
+        try {
+            return el && el.offsetParent !== null && document.contains(el);
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function isElementClickable(el) {
+        if (!isElementValid(el)) return false;
+        const style = window.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden' && style.pointerEvents !== 'none';
+    }
+
+    // ==================== AUDIO ENHANCEMENT ====================
+    document.addEventListener('click', () => { state.soundEnabled = true; }, { once: true });
+
+    function playSuccessSound() {
+        if (!state.soundEnabled) return;
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            if (ctx.state === 'suspended') ctx.resume();
+
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(680, ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(920, ctx.currentTime + 0.35);
+
+            gain.gain.setValueAtTime(0.35, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.7);
+
+            osc.connect(gain).connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.75);
+        } catch (e) {
+            log(`Audio context error: ${e.message}`, 'warn');
+        }
+    }
+
+    // ==================== MOUSE SIMULATION ====================
+    function advancedFakeMouseMove(el, variance = 32) {
+        if (!isElementValid(el)) return;
+
+        try {
+            const r = el.getBoundingClientRect();
+            for (let i = 0; i < 3; i++) {
+                const x = r.left + r.width / 2 + randomDelay(-variance, variance);
+                const y = r.top + r.height / 2 + randomDelay(-variance * 0.8, variance * 0.8);
+                document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: x, clientY: y }));
+            }
+        } catch (e) {
+            log(`Mouse move error: ${e.message}`, 'warn');
+        }
+    }
+
+    function advancedClick(el) {
+        if (!isElementClickable(el)) {
+            log('Element not clickable', 'warn');
+            return false;
+        }
+
+        try {
+            advancedFakeMouseMove(el);
+            el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+
+            setTimeout(() => {
+                el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+                el.click();
+            }, randomDelay(38, 92));
+
+            return true;
+        } catch (e) {
+            log(`Click error: ${e.message}`, 'warn');
+            return false;
+        }
+    }
+
+    // ==================== IDLE BEHAVIOR ====================
+    function simulateIdleHumanBehavior() {
+        const now = Date.now();
+        const idleThreshold = randomDelay(CONFIG.IDLE_ACTION_MIN, CONFIG.IDLE_ACTION_MAX);
+
+        if (now - state.lastIdleAction < idleThreshold) return;
+
+        state.lastIdleAction = now;
+
+        try {
+            if (Math.random() > 0.6) {
+                document.dispatchEvent(new MouseEvent('mousemove', {
+                    bubbles: true,
+                    clientX: randomDelay(100, window.innerWidth - 100),
+                    clientY: randomDelay(100, window.innerHeight - 100)
+                }));
+            } else {
+                window.scrollBy({ top: randomDelay(-120, 120), behavior: 'smooth' });
+            }
+        } catch (e) {
+            log(`Idle behavior error: ${e.message}`, 'warn');
+        }
+    }
+
+    // ==================== BUTTON FINDERS (IMPROVED) ====================
+    function findMainWithdrawButton() {
+        const candidates = [];
+
+        safeQueryAll('button, [role="button"], div[role="button"]').forEach(btn => {
+            if (!isElementValid(btn)) return;
+
+            const text = (btn.textContent || '').trim().toLowerCase();
+            if (!text.includes('withdraw')) return;
+
+            const rect = btn.getBoundingClientRect();
+            const style = window.getComputedStyle(btn);
+            const bg = (style.backgroundColor || style.background || '').toLowerCase();
+
+            // Improved color detection
+            const isRed = /rgb\((?:244|255|200-255)/.test(bg) ||
+                         /red|#[ef]|#ff/.test(bg);
+            const area = rect.width * rect.height;
+
+            candidates.push({ btn, isRed, area, score: (isRed ? 1000 : 0) + area });
+        });
+
+        candidates.sort((a, b) => b.score - a.score);
+        return candidates.length > 0 ? candidates[0].btn : null;
+    }
+
+    function findPopupWithdrawButton() {
+        return safeQueryAll('button, [role="button"]').find(btn =>
+            isElementValid(btn) && (btn.textContent || '').trim().toLowerCase().includes('withdraw')
+        ) || null;
+    }
+
+    function findCloseIcon() {
+        const closeSelectors = [
+            'svg path[d*="M19"]',
+            'svg path[d*="M4.5"]',
+            'svg path[d*="M6"]',
+            '.close',
+            '[aria-label*="close" i]',
+            'button svg',
+            '[data-testid*="close"]',
+            '.modal-close',
+            '[class*="close" i]'
+        ];
+
+        for (const selector of closeSelectors) {
+            const el = safeSelector(selector);
+            if (el && isElementValid(el)) return el;
+        }
+        return null;
+    }
+
+    // ==================== "YOU WIN" DETECTION ====================
+    function hasYouWinMessage() {
+        const keywords = ['you win', 'you won', 'congratulations'];
+        const elements = safeQueryAll('div, span, p, h1, h2, h3, strong, b, label');
+
+        return elements.some(el => {
+            if (!isElementValid(el)) return false;
+            const text = (el.textContent || '').toLowerCase().trim();
+            return keywords.some(k => text.includes(k));
+        });
+    }
+
+    // ==================== THANK YOU SYSTEM ====================
+    function sendThankYou() {
+        if (state.coindropTYLock) return;
+        state.coindropTYLock = true;
+
+        const inputSelectors = [
+            'input[placeholder*="message" i]',
+            'textarea[placeholder*="message" i]',
+            '[contenteditable="true"]',
+            'div[role="textbox"]',
+            'input[type="text"]'
+        ];
+
+        let input = null;
+        for (const sel of inputSelectors) {
+            input = safeSelector(sel);
+            if (input && isElementValid(input)) break;
+        }
+
+        if (!input) {
+            log('Thank you input not found', 'warn');
+            state.coindropTYLock = false;
+            return;
+        }
+
+        const msg = CONFIG.THANKS_MESSAGES[Math.floor(Math.random() * CONFIG.THANKS_MESSAGES.length)];
+
+        advancedFakeMouseMove(input);
+
+        setTimeout(() => {
+            try {
+                input.focus();
+
+                setTimeout(() => {
+                    if (input.isContentEditable) {
+                        input.innerText = '';
+                    } else {
+                        input.value = '';
+                    }
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+
+                    let i = 0;
+                    const typeInterval = setInterval(() => {
+                        if (i < msg.length) {
+                            if (input.isContentEditable) {
+                                input.innerText += msg[i];
+                            } else {
+                                input.value += msg[i];
+                            }
+                            input.dispatchEvent(new Event('input', { bubbles: true }));
+                            i++;
+                        } else {
+                            clearInterval(typeInterval);
+                            setTimeout(() => {
+                                input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+                                input.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', bubbles: true }));
+                                playSuccessSound();
+                                log(`Single TY sent: "${msg}"`, 'success');
+
+                                setTimeout(() => {
+                                    state.coindropTYLock = false;
+                                }, CONFIG.TY_UNLOCK_DELAY);
+                            }, randomDelay(920, 1680));
+                        }
+                    }, randomDelay(82, 215));
+                }, randomDelay(1180, 1980));
+            } catch (e) {
+                log(`Thank you error: ${e.message}`, 'error');
+                state.coindropTYLock = false;
+            }
+        }, randomDelay(480, 920));
+    }
+
+    // ==================== SMART POPUP CLOSER ====================
+    function startContinuousPopupCloser() {
+        // Prevent multiple instances
+        if (state.closerInterval) {
+            clearInterval(state.closerInterval);
+        }
+
+        const closerId = Symbol('closer');
+        state.activePopupClosers.add(closerId);
+        log('Smart popup closer activated', 'success');
+
+        state.closerInterval = setInterval(() => {
+            if (!state.activePopupClosers.has(closerId)) {
+                clearInterval(state.closerInterval);
+                return;
+            }
+
+            try {
+                // 1. Try close icon first (highest priority)
+                const closeIcon = findCloseIcon();
+                if (closeIcon && isElementClickable(closeIcon)) {
+                    const parent = closeIcon.closest('button') || closeIcon.parentElement;
+                    if (parent && isElementClickable(parent)) {
+                        advancedClick(parent);
+                        return;
+                    }
+                }
+
+                // 2. Safe backdrop click (avoid center content)
+                const x = randomDelay(35, Math.floor(window.innerWidth * 0.25));
+                const y = randomDelay(110, Math.floor(window.innerHeight * 0.35));
+                const target = document.elementFromPoint(x, y);
+
+                if (target && target !== document.body) {
+                    target.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+                }
+
+                // 3. Escape key
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, code: 'Escape' }));
+
+                // 4. Click safe buttons (exclude deposit/payment)
+                const dangerKeywords = ['deposit', 'buy', 'payment', 'purchase', 'charge'];
+                const safeKeywords = ['close', 'ok', 'got it', 'dismiss', 'cancel', 'no thanks'];
+
+                safeQueryAll('button, [role="button"]').forEach(btn => {
+                    if (!isElementClickable(btn)) return;
+
+                    const text = (btn.textContent || '').trim().toLowerCase();
+                    const isDanger = dangerKeywords.some(k => text.includes(k));
+                    const isSafe = safeKeywords.some(k => text.includes(k));
+
+                    if (!isDanger && isSafe) {
+                        advancedClick(btn);
+                    }
+                });
+            } catch (e) {
+                log(`Popup closer error: ${e.message}`, 'warn');
+            }
+        }, CONFIG.POPUP_CLOSER_INTERVAL);
+    }
+
+    function stopPopupCloser() {
+        if (state.closerInterval) {
+            clearInterval(state.closerInterval);
+            state.closerInterval = null;
+            state.activePopupClosers.clear();
+            log('Popup closer stopped');
+        }
+    }
+
+    // ==================== FAUCET SYSTEM ====================
+    function startFaucetCycle() {
+        if (state.isProcessing) {
+            log('Already processing faucet', 'warn');
+            return;
+        }
+
+        const timeSinceLastClaim = Date.now() - state.lastFaucetClaim;
+        const minCooldown = randomDelay(CONFIG.FAUCET_COOLDOWN_MIN, CONFIG.FAUCET_COOLDOWN_MAX);
+
+        if (timeSinceLastClaim < minCooldown) {
+            log(`Faucet on cooldown for ${Math.round((minCooldown - timeSinceLastClaim) / 60000)} more minutes`, 'warn');
+            return;
+        }
+
+        state.isProcessing = true;
+        state.lastFaucetClaim = Date.now();
+        log('Starting two-step faucet claim...', 'info');
+
+        let attempts = 0;
+        const maxAttempts = 12;
+
+        const tryClaim = () => {
+            attempts++;
+            const firstBtn = findMainWithdrawButton();
+
+            if (firstBtn && isElementClickable(firstBtn)) {
+                try {
+                    window.scrollTo({
+                        top: firstBtn.getBoundingClientRect().top - randomDelay(140, 260),
+                        behavior: 'smooth'
+                    });
+
+                    setTimeout(() => {
+                        if (advancedClick(firstBtn)) {
+                            setTimeout(() => {
+                                const secondBtn = findPopupWithdrawButton();
+                                if (secondBtn && isElementClickable(secondBtn)) {
+                                    advancedClick(secondBtn);
+                                }
+
+                                startContinuousPopupCloser();
+                                log('Faucet claim completed', 'success');
+                                state.isProcessing = false;
+                            }, randomDelay(2400, 4100));
+                        } else {
+                            state.isProcessing = false;
+                        }
+                    }, randomDelay(1950, 3600));
+                    return;
+                } catch (e) {
+                    log(`Faucet click error: ${e.message}`, 'error');
+                }
+            }
+
+            if (attempts < maxAttempts) {
+                setTimeout(tryClaim, 1400);
+            } else {
+                log('Could not find first button after retries', 'error');
+                state.isProcessing = false;
+            }
+        };
+
+        tryClaim();
+    }
+
+    // ==================== COINDROP SNIPER ====================
+    function watchForCoindrop() {
+        if (state.observer) return;
+
+        state.observer = new MutationObserver(() => {
+            const now = Date.now();
+            if (now - state.lastCoindropClaim < CONFIG.COINDROP_DEBOUNCE) return;
+
+            safeQueryAll('button, [role="button"]').forEach(btn => {
+                if (state.snickedButtons.has(btn)) return;
+                if (!isElementClickable(btn)) return;
+
+                const text = (btn.textContent || '').trim().toLowerCase();
+                const isCoindrop = (text.includes('coindrop') || text.includes('claim') || text.includes('drop')) &&
+                                  !text.includes('deposit');
+
+                if (isCoindrop) {
+                    state.snickedButtons.add(btn);
+                    state.lastCoindropClaim = now;
+                    state.coindropTYLock = false;
+
+                    setTimeout(() => {
+                        if (advancedClick(btn)) {
+                            playSuccessSound();
+                            log('Coindrop sniped!', 'success');
+
+                            setTimeout(() => {
+                                startContinuousPopupCloser();
+                                if (hasYouWinMessage()) {
+                                    sendThankYou();
+                                } else {
+                                    log('No "you win" message detected - missed or full drop', 'warn');
+                                }
+                            }, randomDelay(840, 1620));
+                        }
+                    }, randomDelay(700, 1300));
+                }
+            });
+        });
+
+        try {
+            state.observer.observe(document.body, { childList: true, subtree: true, attributes: false });
+            log('Coindrop watcher initialized', 'success');
+        } catch (e) {
+            log(`Observer error: ${e.message}`, 'error');
+        }
+    }
+
+    // ==================== CLEANUP ====================
+    function cleanup() {
+        if (state.observer) {
+            state.observer.disconnect();
+            state.observer = null;
+        }
+        stopPopupCloser();
+        log('Cleanup completed');
+    }
+
+    window.addEventListener('beforeunload', cleanup);
+
+    // ==================== INITIALIZATION ====================
+    function init() {
+        log('BetFury v18.5 LOADED - Enhanced reliability & safety', 'success');
+        watchForCoindrop();
+
+        if (/boxes/i.test(location.href)) {
+            log('Boxes page detected - auto faucet enabled', 'info');
+            startContinuousPopupCloser();
+
+            setTimeout(startFaucetCycle, randomDelay(8900, 16200));
+
+            const scheduleNext = () => {
+                const nextDelay = randomDelay(CONFIG.FAUCET_COOLDOWN_MIN, CONFIG.FAUCET_COOLDOWN_MAX);
+                const minutesUntil = Math.round(nextDelay / 60000);
+                log(`⏰ Next faucet in ${minutesUntil} minutes`, 'info');
+
+                setTimeout(() => {
+                    startFaucetCycle();
+                    scheduleNext();
+                }, nextDelay);
+            };
+            scheduleNext();
+        }
+
+        setInterval(simulateIdleHumanBehavior, CONFIG.IDLE_CHECK_INTERVAL);
+    }
+
+    setTimeout(init, randomDelay(3900, 7100));
+})();

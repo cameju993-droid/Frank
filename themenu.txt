@@ -1,0 +1,1791 @@
+// ==UserScript==
+// @name         BetFury Helper Pro - Dark Modern (Horror Human)
+// @namespace    http://tampermonkey.net/
+// @version      3.5.0
+// @description  BetFury Helper — custom themes, achievements, premium skins, stats tracker, sprite toggle, neon HUD. NOW WITH ENHANCED HUMAN BEHAVIOR + GLOBAL/VIP COINDROP SNIPER (0.8-1.2s delay).
+// @author       BF Helper + Grok
+// @match        *://betfury.com/*
+// @match        *://betfury.io/*
+// @grant        GM_openInTab
+// @grant        GM_setValue
+// @grant        GM_getValue
+// @grant        GM_deleteValue
+// @require      https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js
+// @run-at       document-start
+// ==/UserScript==
+
+(function() {
+  'use strict';
+
+  const VERSION = '3.5.0';
+  console.log(`[BetFury Helper] Initializing v${VERSION}`);
+
+  if (window.BF_HELPER_LOADED) return;
+  window.BF_HELPER_LOADED = true;
+
+  const DEFAULTS = {
+    theme: 'pokemon',
+    profile: 'normal',
+    sniperEnabled: true,
+    autoClaimRunning: false,
+    volume: 0.7,
+    nextClaimTime: 0,
+    soundUrls: {
+      drop: 'https://files.catbox.moe/bu47wa.mp3',
+      ty: 'https://files.catbox.moe/3rkv92.mp3',
+      claim: 'https://files.catbox.moe/2xl8vn.mp3'
+    },
+    spritePositions: {},
+    menuPosition: { x: 20, y: 100 },
+    pillPosition: { x: 20, y: 20 },
+    spriteSize: 140,
+    customThemes: {},
+    spritesEnabled: true,
+    stats: {
+      coinsWon: 0,
+      boxesClaimed: 0,
+      coindropsSniped: 0
+    },
+    achievements: {},
+    menuSkin: 'default',
+    builtInThemes: {},
+    thankYouMessages: [
+      'Thanks for the coin! 🙏',
+      'Much appreciated! 💰',
+      'Thank you! 🎉',
+      'Cheers! 🥳',
+      'Thanks bro! 🤝',
+      'Gracias! 😊',
+      'Appreciate it! ✨',
+      'Thanks mate! 👏',
+      'Legend! 🏆',
+      'Thanks so much! 💎'
+    ]
+  };
+
+  const ACHIEVEMENTS = {
+    coins_1: { name: 'First Blood', desc: 'Win 1 coindrop', target: 1, reward: '🥉 Bronze Skin', tier: 'bronze' },
+    coins_5: { name: 'Coin Starter', desc: 'Win 5 coindrops', target: 5, reward: 'Starter Badge', tier: 'bronze' },
+    coins_10: { name: 'Coin Collector', desc: 'Win 10 coindrops', target: 10, reward: '🥈 Silver Skin', tier: 'silver' },
+    coins_20: { name: 'Rich Sniper', desc: 'Win 20 coindrops', target: 20, reward: '🥇 Gold Skin', tier: 'gold' },
+    coins_50: { name: 'Legendary', desc: 'Win 50 coindrops', target: 50, reward: '💎 Diamond Skin', tier: 'diamond' },
+    coins_100: { name: 'Mythical', desc: 'Win 100 coindrops', target: 100, reward: '✨ Mystic Skin', tier: 'mystic' },
+    coins_250: { name: 'Celestial', desc: 'Win 250 coindrops', target: 250, reward: '🌌 Cosmic Skin', tier: 'cosmic' },
+    boxes_1: { name: 'First Claim', desc: 'Claim 1 freebox', target: 1, reward: 'Claim Badge', tier: 'bronze' },
+    boxes_5: { name: 'Box Master', desc: 'Claim 5 freeboxes', target: 5, reward: 'Master Badge', tier: 'silver' },
+    boxes_20: { name: 'Ultra Premium', desc: 'Claim 20 freeboxes', target: 20, reward: '👑 Ultra Premium Skin', tier: 'ultra' },
+    boxes_50: { name: 'Box Legend', desc: 'Claim 50 freeboxes', target: 50, reward: '🎖️ Legend Skin', tier: 'legend' }
+  };
+
+  const MENU_SKINS = {
+    default: {
+      name: 'Default',
+      background: 'rgba(12,14,16,0.96)',
+      border: '1px solid rgba(255,255,255,0.04)',
+      headerBg: 'linear-gradient(90deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01))',
+      titleColor: '#9fead8',
+      textColor: '#cfeee6',
+      accentColor: '#00bcd4'
+    },
+    bronze: {
+      name: '🥉 Bronze',
+      background: 'linear-gradient(135deg,rgba(205,127,50,0.15),rgba(184,115,51,0.15))',
+      border: '1px solid rgba(205,127,50,0.3)',
+      headerBg: 'linear-gradient(90deg,rgba(205,127,50,0.2),rgba(184,115,51,0.2))',
+      titleColor: '#FFB347',
+      textColor: '#FFD9B3',
+      accentColor: '#FF8C00'
+    },
+    silver: {
+      name: '🥈 Silver',
+      background: 'linear-gradient(135deg,rgba(192,192,192,0.15),rgba(169,169,169,0.15))',
+      border: '1px solid rgba(192,192,192,0.3)',
+      headerBg: 'linear-gradient(90deg,rgba(192,192,192,0.2),rgba(169,169,169,0.2))',
+      titleColor: '#E8E8E8',
+      textColor: '#F0F0F0',
+      accentColor: '#C0C0C0'
+    },
+    gold: {
+      name: '🥇 Gold',
+      background: 'linear-gradient(135deg,rgba(255,215,0,0.15),rgba(255,200,0,0.15))',
+      border: '1px solid rgba(255,215,0,0.3)',
+      headerBg: 'linear-gradient(90deg,rgba(255,215,0,0.2),rgba(255,200,0,0.2))',
+      titleColor: '#FFD700',
+      textColor: '#FFED4E',
+      accentColor: '#FFA500'
+    },
+    diamond: {
+      name: '💎 Diamond',
+      background: 'linear-gradient(135deg,rgba(0,255,200,0.15),rgba(0,229,170,0.15))',
+      border: '1px solid rgba(0,255,200,0.4)',
+      headerBg: 'linear-gradient(90deg,rgba(0,255,200,0.25),rgba(0,229,170,0.25))',
+      titleColor: '#00FFD9',
+      textColor: '#00FFFF',
+      accentColor: '#00FFD9'
+    },
+    mystic: {
+      name: '✨ Mystic',
+      background: 'linear-gradient(135deg,rgba(138,43,226,0.15),rgba(75,0,130,0.15))',
+      border: '1px solid rgba(138,43,226,0.4)',
+      headerBg: 'linear-gradient(90deg,rgba(138,43,226,0.25),rgba(75,0,130,0.25))',
+      titleColor: '#DA70D6',
+      textColor: '#EE82EE',
+      accentColor: '#BA55D3'
+    },
+    cosmic: {
+      name: '🌌 Cosmic',
+      background: 'linear-gradient(135deg,rgba(25,25,112,0.2),rgba(72,209,204,0.15))',
+      border: '2px solid rgba(25,25,112,0.5)',
+      headerBg: 'linear-gradient(90deg,rgba(25,25,112,0.35),rgba(72,209,204,0.25))',
+      titleColor: '#00CED1',
+      textColor: '#40E0D0',
+      accentColor: '#00BFFF'
+    },
+    ultra: {
+      name: '👑 Ultra Premium',
+      background: 'linear-gradient(135deg,rgba(147,51,234,0.2),rgba(233,30,99,0.2))',
+      border: '2px solid rgba(147,51,234,0.5)',
+      headerBg: 'linear-gradient(90deg,rgba(147,51,234,0.3),rgba(233,30,99,0.3))',
+      titleColor: '#FF1493',
+      textColor: '#FF69B4',
+      accentColor: '#FF1493'
+    },
+    legend: {
+      name: '🎖️ Legend',
+      background: 'linear-gradient(135deg,rgba(255,69,0,0.15),rgba(220,20,60,0.15))',
+      border: '2px solid rgba(255,69,0,0.5)',
+      headerBg: 'linear-gradient(90deg,rgba(255,69,0,0.3),rgba(220,20,60,0.3))',
+      titleColor: '#FF4500',
+      textColor: '#FFD700',
+      accentColor: '#FF6347'
+    }
+  };
+
+  const THEMES = {
+    pokemon: {
+      name: 'Pokémon',
+      sprites: [
+        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/25.png',
+        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/1.png',
+        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/4.png',
+        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/7.png',
+        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/39.png'
+      ]
+    },
+    dbz: {
+      name: 'Dragon Ball Z',
+      sprites: [
+        'https://file.garden/akcKJIW-JC2LjN7p/Polish_20260704_103049606.png',
+        'https://file.garden/akcKJIW-JC2LjN7p/Polish_20260704_103154527.png',
+        'https://file.garden/akcKJIW-JC2LjN7p/Polish_20260704_102937009.png',
+        'https://file.garden/akcKJIW-JC2LjN7p/76339.png',
+        'https://file.garden/akcKJIW-JC2LjN7p/sketch1783181779800.png'
+      ]
+    },
+    r18: {
+      name: 'R18',
+      sprites: [
+        'https://file.garden/akcKJIW-JC2LjN7p/1783001720543.png',
+        'https://file.garden/akcKJIW-JC2LjN7p/4.jpg',
+        'https://file.garden/akcKJIW-JC2LjN7p/1783008287943_iv47cu_2_1.jpg',
+        'https://file.garden/akcKJIW-JC2LjN7p/1783008229500_58wfwe_2_1.jpg',
+        'https://file.garden/akcKJIW-JC2LjN7p/1783008258514_fxwnrf_2_1.jpg'
+      ]
+    }
+  };
+
+  const TIMINGS = { aggressive: { min: 100, max: 300 }, normal: { min: 400, max: 800 }, lazy: { min: 1000, max: 2000 } };
+
+  // ===== HUMAN BEHAVIOR ENGINE =====
+  class HumanBehavior {
+    static get randomVariation() {
+      return (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 0.5;
+    }
+
+    static gaussianDelay(base, variation = 0.3) {
+      const factor = 1 + (this.randomVariation * variation);
+      return Math.max(base * 0.6, base * factor);
+    }
+
+    static naturalDelay(min, max) {
+      const rand = Math.random();
+      if (rand < 0.85) {
+        return min + Math.random() * (max - min);
+      } else {
+        return max + Math.random() * (max * 0.4);
+      }
+    }
+
+    static mouseJitter(x, y, intensity = 2) {
+      const jitterX = x + (Math.random() - 0.5) * intensity;
+      const jitterY = y + (Math.random() - 0.5) * intensity;
+      return { x: jitterX, y: jitterY };
+    }
+
+    static curvedMousePath(fromX, fromY, toX, toY, duration) {
+      const steps = Math.floor(duration / 16);
+      const controlX = fromX + (toX - fromX) / 2 + (Math.random() - 0.5) * 100;
+      const controlY = fromY + (toY - fromY) / 2 + (Math.random() - 0.5) * 50;
+
+      const positions = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const t1 = 1 - t;
+        const x = t1 * t1 * fromX + 2 * t1 * t * controlX + t * t * toX;
+        const y = t1 * t1 * fromY + 2 * t1 * t * controlY + t * t * toY;
+        positions.push({ x: Math.round(x), y: Math.round(y), delay: i * 16 });
+      }
+      return positions;
+    }
+
+    static createMouseEvent(element, eventType = 'mousemove') {
+      const rect = element.getBoundingClientRect();
+      const { x, y } = this.mouseJitter(rect.left + rect.width / 2, rect.top + rect.height / 2, 3);
+
+      try {
+        const event = new MouseEvent(eventType, {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+          screenX: x,
+          screenY: y
+        });
+        element.dispatchEvent(event);
+      } catch (e) {}
+    }
+
+    static humanScroll(amount, duration = 1000) {
+      const steps = Math.floor(duration / 50);
+      const stepAmount = amount / steps;
+
+      for (let i = 0; i < steps; i++) {
+        setTimeout(() => {
+          window.scrollBy(0, stepAmount + (Math.random() - 0.5) * 2);
+        }, i * (duration / steps));
+      }
+    }
+
+    static randomIdle(min = 2000, max = 8000) {
+      return this.naturalDelay(min, max);
+    }
+  }
+
+  class Storage {
+    static get(key, defaultValue = null) {
+      try {
+        const stored = GM_getValue(key);
+        if (stored === undefined) return defaultValue;
+        if (typeof stored === 'string') {
+          try { return JSON.parse(stored); } catch (e) { return stored; }
+        }
+        return stored;
+      } catch (e) { return defaultValue; }
+    }
+    static set(key, value) {
+      try { GM_setValue(key, typeof value === 'string' ? value : JSON.stringify(value)); }
+      catch (e) { console.error('[Storage] set error', e); }
+    }
+    static clear(key) {
+      try { GM_deleteValue(key); } catch (e) { console.error('[Storage] clear error', e); }
+    }
+  }
+
+  class Settings {
+    constructor() {
+      this.data = {
+        theme: Storage.get('bf_theme', DEFAULTS.theme),
+        profile: Storage.get('bf_profile', DEFAULTS.profile),
+        sniperEnabled: Storage.get('bf_sniper', DEFAULTS.sniperEnabled),
+        autoClaimRunning: Storage.get('bf_autoClaimRunning', DEFAULTS.autoClaimRunning),
+        volume: Storage.get('bf_volume', DEFAULTS.volume),
+        nextClaimTime: Storage.get('bf_nextClaim', DEFAULTS.nextClaimTime),
+        soundUrls: Storage.get('bf_sounds', DEFAULTS.soundUrls),
+        spritePositions: Storage.get('bf_sprites', DEFAULTS.spritePositions),
+        menuPosition: Storage.get('bf_menuPos', DEFAULTS.menuPosition),
+        pillPosition: Storage.get('bf_pillPos', DEFAULTS.pillPosition),
+        spriteSize: Storage.get('bf_spriteSize', DEFAULTS.spriteSize),
+        customThemes: Storage.get('bf_customThemes', DEFAULTS.customThemes),
+        spritesEnabled: Storage.get('bf_spritesEnabled', DEFAULTS.spritesEnabled),
+        stats: Storage.get('bf_stats', DEFAULTS.stats),
+        achievements: Storage.get('bf_achievements', DEFAULTS.achievements),
+        menuSkin: Storage.get('bf_menuSkin', DEFAULTS.menuSkin),
+        builtInThemes: Storage.get('bf_builtInThemes', DEFAULTS.builtInThemes),
+        thankYouMessages: Storage.get('bf_thankYouMessages', DEFAULTS.thankYouMessages)
+      };
+      Object.keys(DEFAULTS).forEach(k => {
+        if (this.data[k] === undefined || this.data[k] === null) this.set(k, DEFAULTS[k]);
+      });
+    }
+    get(key) { return this.data[key]; }
+    set(key, value) { this.data[key] = value; Storage.set('bf_' + key, value); }
+  }
+  const settings = new Settings();
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  class AchievementManager {
+    static checkAchievements() {
+      const stats = settings.get('stats') || DEFAULTS.stats;
+      const achievements = settings.get('achievements') || {};
+
+      Object.keys(ACHIEVEMENTS).forEach(key => {
+        if (achievements[key]) return;
+
+        const ach = ACHIEVEMENTS[key];
+        let progress = 0;
+
+        if (key.startsWith('coins')) progress = stats.coinsWon;
+        else if (key.startsWith('boxes')) progress = stats.boxesClaimed;
+
+        if (progress >= ach.target) {
+          achievements[key] = { unlocked: true, date: new Date().toISOString() };
+          settings.set('achievements', achievements);
+
+          if (ach.tier && ach.tier !== 'bronze') {
+            console.log('[Achievement] Unlocked: ' + ach.name);
+            menuManager.showToast('🏆 Achievement: ' + ach.name + ' - ' + ach.reward);
+            Effects.showFireworks();
+          }
+
+          const currentSkin = settings.get('menuSkin');
+          const tierOrder = ['default', 'bronze', 'silver', 'gold', 'diamond', 'mystic', 'cosmic', 'ultra', 'legend'];
+          const currentTierIndex = tierOrder.indexOf(currentSkin);
+          const newTierIndex = tierOrder.indexOf(ach.tier);
+          if (newTierIndex > currentTierIndex) {
+            settings.set('menuSkin', ach.tier);
+            if (menuManager.element) menuManager.applyMenuSkin();
+          }
+        }
+      });
+    }
+
+    static addCoinsWon(amount = 1) {
+      const stats = settings.get('stats') || DEFAULTS.stats;
+      stats.coinsWon += amount;
+      settings.set('stats', stats);
+      this.checkAchievements();
+    }
+
+    static addBoxesClaimed(amount = 1) {
+      const stats = settings.get('stats') || DEFAULTS.stats;
+      stats.boxesClaimed += amount;
+      settings.set('stats', stats);
+      this.checkAchievements();
+    }
+
+    static addCoindropsSniped(amount = 1) {
+      const stats = settings.get('stats') || DEFAULTS.stats;
+      stats.coindropsSniped += amount;
+      settings.set('stats', stats);
+    }
+  }
+
+  class AudioManager {
+    constructor() { this.unlocked = false; this.init(); }
+    init() {
+      const unlock = () => { if (!this.unlocked) { this.unlocked = true; document.removeEventListener('click', unlock); document.removeEventListener('touchstart', unlock); } };
+      document.addEventListener('click', unlock, { once: true });
+      document.addEventListener('touchstart', unlock, { once: true });
+    }
+    async play(soundType = 'drop') {
+      if (!this.unlocked) return;
+      const url = settings.get('soundUrls')[soundType];
+      if (!url) return;
+      try { const audio = new Audio(url); audio.volume = settings.get('volume'); audio.play().catch(e => {}); } catch (e) {}
+    }
+  }
+  const audioManager = new AudioManager();
+
+  class Effects {
+    static showFireworks() {
+      try {
+        const colors = ['#26a69a', '#00bcd4', '#7c4dff', '#ffb74d', '#ff5252', '#80deea'];
+        const bursts = [
+          { particleCount: 45, spread: 60, scalar: 1.0, origin: { x: 0.5, y: 0.45 } },
+          { particleCount: 30, spread: 80, scalar: 0.9, origin: { x: 0.3, y: 0.5 } },
+          { particleCount: 30, spread: 80, scalar: 0.9, origin: { x: 0.7, y: 0.5 } }
+        ];
+        bursts.forEach((b, i) => {
+          setTimeout(() => {
+            confetti({
+              particleCount: b.particleCount,
+              startVelocity: 30 + Math.random() * 20,
+              spread: b.spread,
+              ticks: 80 + Math.floor(Math.random() * 20),
+              origin: b.origin,
+              scalar: b.scalar,
+              colors: shuffle(colors).slice(0, 4)
+            });
+          }, i * 150);
+        });
+      } catch (e) {}
+    }
+    static createPulse(element) {
+      const pulse = document.createElement('div');
+      pulse.style.cssText = 'position:fixed;pointer-events:none;border:2px solid rgba(0,0,0,0.25);border-radius:50%;opacity:1;z-index:10000;';
+      const rect = element.getBoundingClientRect();
+      pulse.style.width = element.offsetWidth + 'px';
+      pulse.style.height = element.offsetHeight + 'px';
+      pulse.style.left = rect.left + 'px';
+      pulse.style.top = rect.top + 'px';
+      document.body.appendChild(pulse);
+      pulse.animate([{ transform: 'scale(1)', opacity: 0.9 }, { transform: 'scale(1.6)', opacity: 0 }], { duration: 600, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      setTimeout(() => pulse.remove(), 700);
+    }
+  }
+
+  (function injectStyle() {
+    const s = document.createElement('style');
+    s.textContent = `
+      #bf-menu {
+        font-family: -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+      }
+      #bf-menu label, #bf-menu select, #bf-menu input, #bf-menu summary {
+        color: inherit !important;
+      }
+      #bf-menu button {
+        color: inherit !important;
+      }
+      #bf-pill {
+        background: linear-gradient(135deg,#141619 0%,#222428 100%) !important;
+        border: 1px solid rgba(255,255,255,0.03) !important;
+        box-shadow: 0 8px 28px rgba(0,0,0,0.75) !important;
+        color: #dbeeea !important;
+        font-weight: 700 !important;
+      }
+      #bf-pill-badge {
+        background: linear-gradient(90deg,#2ad5b3,#16a6b8) !important;
+        color: #001f1f !important;
+        font-weight:900 !important;
+        box-shadow: 0 6px 16px rgba(0,0,0,0.6) !important;
+      }
+      #bf-menu select, #bf-menu input[type="text"], #bf-menu input[type="url"] {
+        background: rgba(20,22,24,0.9) !important;
+        border: 1px solid rgba(255,255,255,0.03) !important;
+        color: #dbeeea !important;
+      }
+      #bf-menu button {
+        border-radius: 8px !important;
+        padding: 8px 10px !important;
+        border: none !important;
+      }
+      .bf-stat-box {
+        background: rgba(255,255,255,0.05);
+        padding: 10px;
+        border-radius: 8px;
+        text-align: center;
+        margin: 4px 0;
+        border: 1px solid rgba(255,255,255,0.1);
+      }
+      .bf-stat-label {
+        font-size: 11px;
+        opacity: 0.7;
+      }
+      .bf-stat-value {
+        font-size: 18px;
+        font-weight: 900;
+        color: #00FFD9;
+      }
+      .bf-achievement {
+        background: rgba(255,255,255,0.05);
+        padding: 10px;
+        border-radius: 8px;
+        margin: 6px 0;
+        border-left: 3px solid #FFD700;
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+      }
+      .bf-achievement:hover {
+        background: rgba(255,255,255,0.1);
+        transform: translateX(2px);
+      }
+      .bf-achievement-details {
+        background: rgba(0,255,200,0.08);
+        border: 1px solid rgba(0,255,200,0.2);
+        padding: 8px;
+        border-radius: 6px;
+        margin-top: 6px;
+        font-size: 11px;
+        color: #00FFD9;
+      }
+      .bf-instruction-box {
+        background: rgba(0,255,200,0.08);
+        border: 1px solid rgba(0,255,200,0.2);
+        padding: 8px;
+        border-radius: 8px;
+        font-size: 12px;
+        color: #00FFD9;
+        margin: 8px 0;
+      }
+      .bf-helper-link {
+        color: #00bcd4;
+        text-decoration: none;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .bf-helper-link:hover {
+        color: #00ffff;
+        text-decoration: underline;
+      }
+      .bf-theme-editor {
+        background: rgba(255,255,255,0.02);
+        padding: 10px;
+        border-radius: 8px;
+        margin: 6px 0;
+        border: 1px solid rgba(255,255,255,0.05);
+      }
+      .bf-profile-dropdown {
+        background: rgba(255,255,255,0.02);
+        padding: 8px;
+        border-radius: 8px;
+        margin: 6px 0;
+        border: 1px solid rgba(255,255,255,0.05);
+      }
+      .bf-profile-name {
+        font-weight: 700;
+        color: #00FFD9;
+        cursor: pointer;
+        padding: 8px;
+        border-radius: 6px;
+        transition: all 0.15s ease;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .bf-profile-name:hover {
+        background: rgba(0,255,200,0.1);
+      }
+      .bf-sprite-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 8px;
+        padding-left: 8px;
+        border-left: 2px solid rgba(0,255,200,0.3);
+      }
+      .bf-sprite-item {
+        background: rgba(255,255,255,0.03);
+        padding: 8px;
+        border-radius: 6px;
+        font-size: 11px;
+        word-break: break-all;
+        color: #bfeee6;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+      }
+      .bf-sprite-item-url {
+        flex: 1;
+        font-family: monospace;
+        color: #9fead8;
+      }
+      .bf-sprite-item-btns {
+        display: flex;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+      .bf-sprite-item-btns button {
+        padding: 4px 8px !important;
+        font-size: 10px !important;
+      }
+    `;
+    document.head.appendChild(s);
+  })();
+
+  class UIBuilder {
+    static createButton(text, onClick, styling = '') {
+      const btn = document.createElement('button');
+      btn.textContent = text;
+      btn.onclick = onClick;
+      btn.style.cssText = styling + 'padding:8px 12px;border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700;transition:all 0.18s ease;';
+      return btn;
+    }
+    static createToggle(initialState, onChange) {
+      const container = document.createElement('div');
+      container.style.cssText = 'display:inline-flex;background:rgba(255,255,255,0.02);border-radius:22px;padding:3px;cursor:pointer;user-select:none;align-items:center;';
+      const start = UIBuilder.createButton('ON', () => { onChange(true); updateToggle(true); }, 'background:' + (initialState ? '#00bfa5' : 'transparent') + '; color:' + (initialState ? 'white' : '#bbb') + ';');
+      const stop = UIBuilder.createButton('OFF', () => { onChange(false); updateToggle(false); }, 'background:' + (!initialState ? '#3a3a3a' : 'transparent') + '; color:' + (!initialState ? 'white' : '#bbb') + ';');
+      const updateToggle = (state) => {
+        start.style.background = state ? 'linear-gradient(90deg,#00bfa5,#00acc1)' : 'transparent';
+        start.style.color = state ? 'white' : '#bbb';
+        stop.style.background = !state ? '#3a3a3a' : 'transparent';
+        stop.style.color = !state ? 'white' : '#bbb';
+      };
+      updateToggle(initialState);
+      container.appendChild(start);
+      container.appendChild(stop);
+      return { element: container, updateToggle };
+    }
+    static createSlider(initialValue, onChange) {
+      const container = document.createElement('div');
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.min = '0';
+      input.max = '100';
+      input.value = initialValue * 100;
+      input.style.cssText = 'width:100%;cursor:pointer;height:6px;background:linear-gradient(90deg,#243447,#2b2f3a);border-radius:6px;';
+      input.oninput = (e) => onChange(e.target.value / 100);
+      container.appendChild(input);
+      return container;
+    }
+  }
+
+  class Draggable {
+    static attach(element, saveKey = null) {
+      let isDragging = false;
+      let startX, startY, offsetX, offsetY;
+      element.style.touchAction = 'none';
+      element.style.userSelect = 'none';
+
+      const onPointerDown = (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON' || e.target.tagName === 'SELECT')) return;
+        isDragging = true;
+        element.dataset.bfDragging = 'true';
+        startX = e.clientX || 0;
+        startY = e.clientY || 0;
+        offsetX = startX - element.getBoundingClientRect().left;
+        offsetY = startY - element.getBoundingClientRect().top;
+        element.style.cursor = 'grabbing';
+        element.style.zIndex = '10001';
+      };
+
+      const onPointerMove = (e) => {
+        if (!isDragging) return;
+        element.style.left = (e.clientX - offsetX) + 'px';
+        element.style.top = (e.clientY - offsetY) + 'px';
+      };
+
+      const onPointerUp = () => {
+        if (!isDragging) { element.dataset.bfDragging = 'false'; return; }
+        isDragging = false;
+        element.dataset.bfDragging = 'false';
+        element.style.cursor = 'grab';
+        element.style.zIndex = element.id === 'bf-pill' ? '10000' : '9999';
+        if (!saveKey) return;
+        const pos = { x: Math.max(0, element.offsetLeft), y: Math.max(0, element.offsetTop) };
+        if (saveKey === 'menu') settings.set('menuPosition', pos);
+        else if (saveKey === 'pill') settings.set('pillPosition', pos);
+        else {
+          const positions = settings.get('spritePositions') || {};
+          positions[saveKey] = pos;
+          settings.set('spritePositions', positions);
+        }
+      };
+
+      element.addEventListener('pointerdown', onPointerDown);
+      document.addEventListener('pointermove', onPointerMove);
+      document.addEventListener('pointerup', onPointerUp);
+
+      return { destroy: () => {
+        element.removeEventListener('pointerdown', onPointerDown);
+        document.removeEventListener('pointermove', onPointerMove);
+        document.removeEventListener('pointerup', onPointerUp);
+      }};
+    }
+  }
+
+  class PillButton {
+    constructor() {
+      this.element = null;
+      this.badge = null;
+      this.dragInstance = null;
+      this._badgeInterval = null;
+      this.create();
+      this.setupMutationObserver();
+    }
+    create() {
+      const existing = document.getElementById('bf-pill');
+      if (existing) existing.remove();
+      const pill = document.createElement('div');
+      pill.id = 'bf-pill';
+      pill.setAttribute('role', 'button');
+      const pillPos = settings.get('pillPosition') || DEFAULTS.pillPosition;
+      pill.style.cssText = `position:fixed;width:60px;height:40px;left:${pillPos.x}px;top:${pillPos.y}px;background:linear-gradient(135deg,#141619 0%,#222428 100%);border-radius:12px;display:flex;align-items:center;justify-content:center;color:#dbeeea;font-weight:700;font-size:13px;cursor:grab;user-select:none;z-index:10000;box-shadow:0 8px 28px rgba(0,0,0,0.75);border:1px solid rgba(255,255,255,0.03);padding:0;margin:0;`;
+      pill.addEventListener('mouseenter', () => { pill.style.transform = 'translateY(-2px) scale(1.03)'; pill.style.boxShadow = '0 12px 34px rgba(0,0,0,0.82)'; });
+      pill.addEventListener('mouseleave', () => { pill.style.transform = 'translateY(0) scale(1)'; pill.style.boxShadow = '0 8px 28px rgba(0,0,0,0.75)'; });
+
+      const label = document.createElement('div');
+      label.textContent = 'BF';
+      label.style.cssText = 'pointer-events:none;';
+      const badge = document.createElement('div');
+      badge.id = 'bf-pill-badge';
+      badge.style.cssText = `position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;background:linear-gradient(90deg,#2ad5b3,#16a6b8);color:#001f1f;font-weight:900;font-size:11px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 6px;box-shadow:0 6px 16px rgba(0,0,0,0.65);pointer-events:none;`;
+      pill.appendChild(label);
+      pill.appendChild(badge);
+      document.body.appendChild(pill);
+      this.element = pill;
+      this.badge = badge;
+      this.dragInstance = Draggable.attach(pill, 'pill');
+
+      pill.addEventListener('click', (e) => {
+        if (pill.dataset.bfDragging === 'true') return;
+        e.stopPropagation();
+        menuManager.toggle();
+      });
+
+      this.updateBadge();
+      if (this._badgeInterval) clearInterval(this._badgeInterval);
+      this._badgeInterval = setInterval(() => this.updateBadge(), 900);
+    }
+    updateBadge() {
+      if (!this.badge || !this.element) return;
+      const nextTime = settings.get('nextClaimTime');
+      const sniperOn = settings.get('sniperEnabled');
+      const running = settings.get('autoClaimRunning');
+      if (nextTime && nextTime > Date.now()) {
+        const seconds = Math.ceil((nextTime - Date.now()) / 1000);
+        if (seconds >= 60) { this.badge.textContent = Math.floor(seconds / 60) + 'm'; } else { this.badge.textContent = seconds + 's'; }
+        this.badge.style.background = 'linear-gradient(90deg,#ffd54f,#00bcd4)';
+        this.badge.style.color = '#001f1f';
+      } else {
+        const s = sniperOn ? 'S' : '';
+        const c = running ? 'C' : '';
+        const text = (s && c) ? 'SC' : (s || c) ? (s || c) : '•';
+        this.badge.textContent = text;
+        this.badge.style.background = (sniperOn || running) ? 'linear-gradient(90deg,#2ad5b3,#16a6b8)' : 'linear-gradient(90deg,#5a5f6b,#3a3f4a)';
+        this.badge.style.color = (sniperOn || running) ? '#001f1f' : '#e6eef6';
+      }
+      if (sniperOn && running) this.element.style.background = 'linear-gradient(135deg,#0f3130 0%,#143f3c 100%)';
+      else if (sniperOn && !running) this.element.style.background = 'linear-gradient(135deg,#2b2140 0%,#3b2b5a 100%)';
+      else if (!sniperOn && running) this.element.style.background = 'linear-gradient(135deg,#3a2a16 0%,#4b351e 100%)';
+      else this.element.style.background = 'linear-gradient(135deg,#141618 0%,#222428 100%)';
+    }
+    destroy() { if (this.element && this.element.parentNode) this.element.remove(); if (this.dragInstance) this.dragInstance.destroy(); if (this._badgeInterval) clearInterval(this._badgeInterval); }
+    recreate() { this.destroy(); this.create(); }
+    setupMutationObserver() { const obs = new MutationObserver(() => { if (!document.getElementById('bf-pill')) this.recreate(); }); obs.observe(document.body, { childList: true, subtree: true }); }
+  }
+  let pillButton = null;
+
+  class MenuManager {
+    constructor() {
+      this.element = null;
+      this.isOpen = false;
+      this.dragInstance = null;
+      this._outsideHandler = null;
+      this._escapeHandler = null;
+      this._expandedProfiles = {};
+    }
+
+    applyMenuSkin() {
+      if (!this.element) return;
+      const skinKey = settings.get('menuSkin') || 'default';
+      const skin = MENU_SKINS[skinKey] || MENU_SKINS.default;
+
+      this.element.style.background = skin.background;
+      this.element.style.border = skin.border;
+      this.element.style.boxShadow = '0 20px 60px rgba(3,8,12,0.85)';
+
+      const header = this.element.querySelector('#bf-menu-header');
+      if (header) {
+        header.style.background = skin.headerBg;
+        header.style.borderBottom = '1px solid rgba(255,255,255,0.03)';
+      }
+
+      const title = this.element.querySelector('#bf-menu-title');
+      if (title) title.style.color = skin.titleColor;
+    }
+
+    buildThemeEditor(themeName, themeData, isBuiltIn = false) {
+      const profileBox = document.createElement('div');
+      profileBox.className = 'bf-profile-dropdown';
+
+      const profileHeader = document.createElement('div');
+      profileHeader.className = 'bf-profile-name';
+      const icon = isBuiltIn ? '🎮' : '★';
+      profileHeader.innerHTML = '<span>' + icon + ' ' + themeName + ' (' + themeData.sprites.length + ' images)</span><span style="font-size:12px;">▼</span>';
+
+      const spriteList = document.createElement('div');
+      spriteList.className = 'bf-sprite-list';
+      spriteList.style.display = 'none';
+
+      themeData.sprites.forEach((spriteUrl, idx) => {
+        const spriteItem = document.createElement('div');
+        spriteItem.className = 'bf-sprite-item';
+
+        const urlDisplay = document.createElement('div');
+        urlDisplay.className = 'bf-sprite-item-url';
+        urlDisplay.textContent = spriteUrl.substring(0, 50) + (spriteUrl.length > 50 ? '...' : '');
+        urlDisplay.title = spriteUrl;
+
+        const btnsContainer = document.createElement('div');
+        btnsContainer.className = 'bf-sprite-item-btns';
+
+        const copyBtn = UIBuilder.createButton('Copy', () => {
+          navigator.clipboard.writeText(spriteUrl);
+          menuManager.showToast('✓ URL copied');
+        }, 'background:linear-gradient(90deg,#00bcd4,#00acc1);color:#012f2b;');
+
+        const editBtn = UIBuilder.createButton('Edit', () => {
+          const newUrl = prompt('Enter new URL:', spriteUrl);
+          if (newUrl) {
+            themeData.sprites[idx] = newUrl;
+            if (isBuiltIn) {
+              const builtInThemes = settings.get('builtInThemes') || {};
+              builtInThemes[themeName] = themeData;
+              settings.set('builtInThemes', builtInThemes);
+            } else {
+              const customThemes = settings.get('customThemes') || {};
+              customThemes[themeName] = themeData;
+              settings.set('customThemes', customThemes);
+            }
+            menuManager.showToast('✓ Image updated');
+            menuManager.recreate();
+          }
+        }, 'background:linear-gradient(90deg,#7c4dff,#6a1b9a);');
+
+        const deleteBtn = UIBuilder.createButton('Remove', () => {
+          if (confirm('Delete this image?')) {
+            themeData.sprites.splice(idx, 1);
+            if (isBuiltIn) {
+              const builtInThemes = settings.get('builtInThemes') || {};
+              builtInThemes[themeName] = themeData;
+              settings.set('builtInThemes', builtInThemes);
+            } else {
+              const customThemes = settings.get('customThemes') || {};
+              if (themeData.sprites.length === 0) {
+                delete customThemes[themeName];
+              } else {
+                customThemes[themeName] = themeData;
+              }
+              settings.set('customThemes', customThemes);
+            }
+            menuManager.showToast('✓ Image removed');
+            menuManager.recreate();
+          }
+        }, 'background:linear-gradient(90deg,#ff6b6b,#c92a2a);');
+
+        btnsContainer.appendChild(copyBtn);
+        btnsContainer.appendChild(editBtn);
+        btnsContainer.appendChild(deleteBtn);
+
+        spriteItem.appendChild(urlDisplay);
+        spriteItem.appendChild(btnsContainer);
+        spriteList.appendChild(spriteItem);
+      });
+
+      const addMoreBtn = UIBuilder.createButton('+ Add Image', () => {
+        const newUrl = prompt('Enter image URL:');
+        if (newUrl) {
+          themeData.sprites.push(newUrl);
+          if (isBuiltIn) {
+            const builtInThemes = settings.get('builtInThemes') || {};
+            builtInThemes[themeName] = themeData;
+            settings.set('builtInThemes', builtInThemes);
+          } else {
+            const customThemes = settings.get('customThemes') || {};
+            customThemes[themeName] = themeData;
+            settings.set('customThemes', customThemes);
+          }
+          menuManager.showToast('✓ Image added');
+          menuManager.recreate();
+        }
+      }, 'background:linear-gradient(90deg,#7c4dff,#6a1b9a);color:white;width:100%;margin-top:6px;');
+
+      spriteList.appendChild(addMoreBtn);
+
+      if (!isBuiltIn) {
+        const deleteThemeBtn = UIBuilder.createButton('Delete Theme', () => {
+          if (confirm('Delete "' + themeName + '" theme?')) {
+            const customThemes = settings.get('customThemes') || {};
+            delete customThemes[themeName];
+            settings.set('customThemes', customThemes);
+            menuManager.showToast('✓ Theme deleted');
+            menuManager.recreate();
+          }
+        }, 'background:linear-gradient(90deg,#ff3333,#cc0000);color:white;width:100%;margin-top:4px;');
+        spriteList.appendChild(deleteThemeBtn);
+      }
+
+      profileHeader.onclick = () => {
+        if (spriteList.style.display === 'none') {
+          spriteList.style.display = 'block';
+          profileHeader.querySelector('span:last-child').textContent = '▲';
+        } else {
+          spriteList.style.display = 'none';
+          profileHeader.querySelector('span:last-child').textContent = '▼';
+        }
+      };
+
+      profileBox.appendChild(profileHeader);
+      profileBox.appendChild(spriteList);
+      return profileBox;
+    }
+
+    create() {
+      if (this.element && this.element.parentNode) this.element.remove();
+      const menu = document.createElement('div');
+      menu.id = 'bf-menu';
+      const menuPos = settings.get('menuPosition') || DEFAULTS.menuPosition;
+      menu.style.cssText = `position:fixed;left:${menuPos.x}px;top:${menuPos.y}px;background:rgba(12,14,16,0.96);border:1px solid rgba(255,255,255,0.04);border-radius:12px;padding:0;width:450px;max-height:90vh;color:#dbe9ef;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;z-index:9999;display:flex;flex-direction:column;opacity:0;transform:translateY(6px) scale(0.98);transition:opacity 260ms cubic-bezier(.2,.9,.2,1),transform 260ms cubic-bezier(.2,.9,.2,1);`;
+
+      const header = document.createElement('div');
+      header.id = 'bf-menu-header';
+      header.style.cssText = 'background:linear-gradient(90deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.03);border-radius:10px 10px 0 0;display:flex;justify-content:space-between;align-items:center;cursor:grab;';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.style.cssText = 'display:flex;flex-direction:column;';
+      const title = document.createElement('div');
+      title.id = 'bf-menu-title';
+      const skin = MENU_SKINS[settings.get('menuSkin')] || MENU_SKINS.default;
+      title.textContent = 'BetFury Helper v' + VERSION;
+      title.style.cssText = 'margin:0;color:' + skin.titleColor + ';font-size:14px;font-weight:800;pointer-events:none;';
+      const subtitle = document.createElement('div');
+      subtitle.textContent = skin.name + ' • Global/VIP Sniper (0.8-1.2s) • Achievements';
+      subtitle.style.cssText = 'font-size:11px;color:#9fb7bd;margin-top:2px;';
+      titleWrap.appendChild(title);
+      titleWrap.appendChild(subtitle);
+
+      const closeBtn = document.createElement('button');
+      closeBtn.textContent = '✕';
+      closeBtn.style.cssText = 'background:none;border:none;color:#7debd9;font-size:18px;cursor:pointer;padding:6px;border-radius:8px;';
+      closeBtn.onclick = () => this.toggle();
+
+      header.appendChild(titleWrap);
+      header.appendChild(closeBtn);
+
+      const content = document.createElement('div');
+      content.style.cssText = 'padding:14px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:12px;';
+
+      // STATS
+      const statsSection = document.createElement('div');
+      statsSection.style.cssText = 'display:flex;gap:6px;';
+      const stats = settings.get('stats') || DEFAULTS.stats;
+      ['coinsWon', 'boxesClaimed', 'coindropsSniped'].forEach((stat, idx) => {
+        const box = document.createElement('div');
+        box.className = 'bf-stat-box';
+        box.style.cssText = 'flex:1;';
+        const label = document.createElement('div');
+        label.className = 'bf-stat-label';
+        label.textContent = stat === 'coinsWon' ? '💰 Coins' : stat === 'boxesClaimed' ? '📦 Boxes' : '🎯 Snipes';
+        const value = document.createElement('div');
+        value.className = 'bf-stat-value';
+        value.textContent = stats[stat] || 0;
+        box.appendChild(label);
+        box.appendChild(value);
+        statsSection.appendChild(box);
+      });
+
+      const sniperSection = document.createElement('div');
+      sniperSection.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:800;color:#9fead8;">🎯 Global/VIP Sniper (0.8-1.2s)</div><div style="font-size:12px;color:#8fa9ad;margin-top:4px;">Auto-claims Global & VIP coindrops.</div></div><div id="bf-sniper-toggle"></div></div>';
+
+      const claimSection = document.createElement('div');
+      claimSection.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:800;color:#9fead8;">📦 Auto Claim (1 TAB / 90 MIN)</div><div style="font-size:12px;color:#8fa9ad;margin-top:4px;">Opens ONE tab every 90 minutes.</div></div><div id="bf-claim-startstop"></div></div><div id="bf-claim-timer" style="margin-top:8px;font-size:12px;color:#7e989a;"></div>';
+
+      const spritesToggleSection = document.createElement('div');
+      spritesToggleSection.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:800;color:#9fead8;">✨ Sprites</div><div style="font-size:12px;color:#8fa9ad;margin-top:4px;">Show/hide decorative sprites.</div></div><div id="bf-sprites-toggle"></div></div>';
+
+      const rowSection = document.createElement('div');
+      rowSection.style.cssText = 'display:flex;gap:10px;';
+      const profileWrap = document.createElement('div');
+      profileWrap.style.cssText = 'flex:1;';
+      profileWrap.innerHTML = '<label style="display:block;font-weight:700;color:#9fead8;margin-bottom:6px;font-size:13px;">Profile</label><select id="bf-profile" style="width:100%;padding:8px;background:rgba(20,22,24,0.9);color:#dfeff0;border-radius:8px;border:1px solid rgba(255,255,255,0.03);"><option value="aggressive">Aggressive</option><option value="normal">Normal</option><option value="lazy">Lazy</option></select>';
+      const themeWrap = document.createElement('div');
+      themeWrap.style.cssText = 'flex:1;';
+      const themeSelect = document.createElement('select');
+      themeSelect.id = 'bf-theme';
+      themeSelect.style.cssText = 'width:100%;padding:8px;background:rgba(20,22,24,0.9);color:#dfeff0;border-radius:8px;border:1px solid rgba(255,255,255,0.03);';
+      Object.keys(THEMES).forEach(key => {
+        const opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = THEMES[key].name;
+        themeSelect.appendChild(opt);
+      });
+      const customThemes = settings.get('customThemes') || {};
+      Object.keys(customThemes).forEach(key => {
+        const opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = '★ ' + key;
+        themeSelect.appendChild(opt);
+      });
+      themeWrap.innerHTML = '<label style="display:block;font-weight:700;color:#9fead8;margin-bottom:6px;font-size:13px;">Theme</label>';
+      themeWrap.appendChild(themeSelect);
+      rowSection.appendChild(profileWrap);
+      rowSection.appendChild(themeWrap);
+
+      const volumeSection = document.createElement('div');
+      volumeSection.innerHTML = '<label style="display:block;font-weight:700;color:#9fead8;margin-bottom:8px;font-size:13px;">🔊 Volume</label>';
+      const volumeSliderHolder = document.createElement('div');
+      volumeSliderHolder.id = 'bf-volume-slider';
+      volumeSection.appendChild(volumeSliderHolder);
+
+      const sizeSection = document.createElement('div');
+      sizeSection.innerHTML = '<label style="display:block;font-weight:700;color:#9fead8;margin-bottom:8px;font-size:13px;">📏 Sprite Size <span id="bf-size-display" style="font-weight:800;color:#cdeedd;margin-left:6px;"></span></label>';
+      const sizeSliderHolder = document.createElement('div');
+      sizeSliderHolder.id = 'bf-size-slider';
+      sizeSection.appendChild(sizeSliderHolder);
+
+      // ACHIEVEMENTS
+      const achievementsSection = document.createElement('details');
+      achievementsSection.style.cssText = 'background:rgba(255,255,255,0.01);padding:10px;border-radius:8px;';
+      achievementsSection.innerHTML = '<summary style="font-weight:800;color:#FFD700;cursor:pointer;">🏆 Achievements (' + Object.keys(settings.get('achievements') || {}).length + '/' + Object.keys(ACHIEVEMENTS).length + ')</summary>';
+      const achievementsContent = document.createElement('div');
+      achievementsContent.style.cssText = 'margin-top:10px;max-height:300px;overflow-y:auto;';
+      const achievements = settings.get('achievements') || {};
+      Object.keys(ACHIEVEMENTS).forEach(key => {
+        const ach = ACHIEVEMENTS[key];
+        const unlocked = achievements[key];
+        const box = document.createElement('div');
+        box.className = 'bf-achievement';
+        box.style.borderLeftColor = unlocked ? '#FFD700' : '#555';
+
+        const header = document.createElement('div');
+        header.style.cssText = 'cursor:pointer;display:flex;justify-content:space-between;align-items:center;';
+        header.innerHTML = '<span>' + (unlocked ? '✓ ' : '⏳ ') + '<strong>' + ach.name + '</strong></span><span style="font-size:10px;">▼</span>';
+
+        const details = document.createElement('div');
+        details.className = 'bf-achievement-details';
+        details.style.display = 'none';
+        details.innerHTML = '<strong>Description:</strong> ' + ach.desc + '<br/><strong>Target:</strong> ' + ach.target + '<br/><strong>Reward:</strong> ' + ach.reward + '<br/><strong>Status:</strong> ' + (unlocked ? 'UNLOCKED ✓' : 'Locked') + '';
+
+        header.onclick = () => {
+          if (details.style.display === 'none') {
+            details.style.display = 'block';
+            header.querySelector('span:last-child').textContent = '▲';
+          } else {
+            details.style.display = 'none';
+            header.querySelector('span:last-child').textContent = '▼';
+          }
+        };
+
+        box.appendChild(header);
+        box.appendChild(details);
+        achievementsContent.appendChild(box);
+      });
+      achievementsSection.appendChild(achievementsContent);
+
+      // SAVED IMAGES SECTION
+      const savedImagesSection = document.createElement('details');
+      savedImagesSection.style.cssText = 'background:rgba(255,255,255,0.01);padding:10px;border-radius:8px;';
+      const builtInThemes = settings.get('builtInThemes') || {};
+      const totalThemes = Object.keys(THEMES).length + Object.keys(customThemes).length + Object.keys(builtInThemes).length;
+      savedImagesSection.innerHTML = '<summary style="font-weight:800;color:#9fead8;cursor:pointer;">📂 Saved Images (' + totalThemes + ')</summary>';
+      const savedImagesContent = document.createElement('div');
+      savedImagesContent.style.cssText = 'margin-top:10px;max-height:280px;overflow-y:auto;';
+
+      Object.keys(THEMES).forEach(themeName => {
+        let themeData = builtInThemes[themeName];
+        if (!themeData) {
+          themeData = { ...THEMES[themeName] };
+        }
+        savedImagesContent.appendChild(this.buildThemeEditor(THEMES[themeName].name, themeData, true));
+      });
+
+      Object.keys(customThemes).forEach(themeName => {
+        const themeData = customThemes[themeName];
+        savedImagesContent.appendChild(this.buildThemeEditor(themeName, themeData, false));
+      });
+
+      savedImagesSection.appendChild(savedImagesContent);
+
+      // CREATE CUSTOM THEME
+      const customThemeSection = document.createElement('details');
+      customThemeSection.style.cssText = 'background:rgba(255,255,255,0.01);padding:10px;border-radius:8px;';
+      customThemeSection.innerHTML = '<summary style="font-weight:800;color:#9fead8;cursor:pointer;">✨ Create Custom Theme</summary>';
+      const customThemeContent = document.createElement('div');
+      customThemeContent.style.cssText = 'margin-top:10px;display:flex;flex-direction:column;gap:8px;';
+
+      const themeName = document.createElement('input');
+      themeName.id = 'bf-custom-theme-name';
+      themeName.type = 'text';
+      themeName.placeholder = 'Theme name (e.g. My Girls)';
+      themeName.style.cssText = 'width:100%;padding:8px;background:rgba(20,22,24,0.9);color:#dbeeea;border:1px solid rgba(255,255,255,0.03);border-radius:8px;';
+
+      const instructionBox = document.createElement('div');
+      instructionBox.className = 'bf-instruction-box';
+      instructionBox.innerHTML = '📸 <strong>How to upload images:</strong><br/>1. Go to <a href="https://file.garden" target="_blank" class="bf-helper-link">file.garden</a><br/>2. Upload your image (PNG/JPG)<br/>3. Copy the URL and paste below';
+
+      const spriteUrlsHolder = document.createElement('div');
+      spriteUrlsHolder.id = 'bf-sprite-urls';
+      spriteUrlsHolder.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+
+      const addSpriteUrlBtn = document.createElement('button');
+      addSpriteUrlBtn.id = 'bf-add-sprite-url';
+      addSpriteUrlBtn.textContent = '+ Add Image URL';
+      addSpriteUrlBtn.style.cssText = 'background:linear-gradient(90deg,#00bfa5,#00acc1);color:#012f2b;font-weight:700;padding:8px;border-radius:8px;border:none;cursor:pointer;';
+
+      const saveCustomThemeBtn = document.createElement('button');
+      saveCustomThemeBtn.id = 'bf-save-custom-theme';
+      saveCustomThemeBtn.textContent = 'Save Theme';
+      saveCustomThemeBtn.style.cssText = 'background:linear-gradient(90deg,#7c4dff,#6a1b9a);color:white;font-weight:700;padding:8px;border-radius:8px;border:none;cursor:pointer;';
+
+      customThemeContent.appendChild(themeName);
+      customThemeContent.appendChild(instructionBox);
+      customThemeContent.appendChild(spriteUrlsHolder);
+      customThemeContent.appendChild(addSpriteUrlBtn);
+      customThemeContent.appendChild(saveCustomThemeBtn);
+      customThemeSection.appendChild(customThemeContent);
+
+      // SOUND URLs
+      const soundSection = document.createElement('details');
+      soundSection.style.cssText = 'background:rgba(255,255,255,0.01);padding:10px;border-radius:8px;';
+      soundSection.innerHTML = '<summary style="font-weight:800;color:#9fead8;cursor:pointer;">🎵 Custom Sounds</summary>';
+      const soundContent = document.createElement('div');
+      soundContent.style.cssText = 'margin-top:10px;display:flex;flex-direction:column;gap:8px;';
+      soundContent.innerHTML = `
+        <label style="font-size:12px;color:#9fead8;font-weight:700;">Drop Sound (Pokémon cry)</label>
+        <input id="bf-sound-drop" type="url" placeholder="https://..." style="width:100%;padding:8px;background:rgba(20,22,24,0.9);color:#dbeeea;border:1px solid rgba(255,255,255,0.03);border-radius:8px;font-size:11px;">
+        <label style="font-size:12px;color:#9fead8;font-weight:700;">Claim Sound (Thank you)</label>
+        <input id="bf-sound-claim" type="url" placeholder="https://..." style="width:100%;padding:8px;background:rgba(20,22,24,0.9);color:#dbeeea;border:1px solid rgba(255,255,255,0.03);border-radius:8px;font-size:11px;">
+        <label style="font-size:12px;color:#9fead8;font-weight:700;">Win Sound (Victory)</label>
+        <input id="bf-sound-ty" type="url" placeholder="https://..." style="width:100%;padding:8px;background:rgba(20,22,24,0.9);color:#dbeeea;border:1px solid rgba(255,255,255,0.03);border-radius:8px;font-size:11px;">
+        <button id="bf-save-sounds" style="background:linear-gradient(90deg,#ff6b6b,#c92a2a);color:white;font-weight:700;padding:8px;border-radius:8px;border:none;cursor:pointer;">Save Sounds</button>
+      `;
+      soundSection.appendChild(soundContent);
+
+      // RESET SECTION
+      const resetSection = document.createElement('details');
+      resetSection.style.cssText = 'background:rgba(255,255,255,0.01);padding:10px;border-radius:8px;';
+      resetSection.innerHTML = '<summary style="font-weight:800;color:#ff6b6b;cursor:pointer;">⚙️ Advanced</summary>';
+      const resetContent = document.createElement('div');
+      resetContent.style.cssText = 'margin-top:10px;display:flex;flex-direction:column;gap:8px;';
+      resetContent.innerHTML = `
+        <button id="bf-reset-stats" style="background:linear-gradient(90deg,#ff9999,#ff6b6b);color:white;font-weight:700;padding:8px;border-radius:8px;border:none;cursor:pointer;">Reset Stats</button>
+        <button id="bf-reset-all" style="background:linear-gradient(90deg,#ff3333,#cc0000);color:white;font-weight:700;padding:8px;border-radius:8px;border:none;cursor:pointer;">Reset ALL Settings</button>
+      `;
+      resetSection.appendChild(resetContent);
+
+      content.appendChild(statsSection);
+      content.appendChild(sniperSection);
+      content.appendChild(claimSection);
+      content.appendChild(spritesToggleSection);
+      content.appendChild(rowSection);
+      content.appendChild(volumeSection);
+      content.appendChild(sizeSection);
+      content.appendChild(achievementsSection);
+      content.appendChild(savedImagesSection);
+      content.appendChild(customThemeSection);
+      content.appendChild(soundSection);
+      content.appendChild(resetSection);
+
+      menu.appendChild(header);
+      menu.appendChild(content);
+      document.body.appendChild(menu);
+      this.element = menu;
+
+      this.applyMenuSkin();
+
+      requestAnimationFrame(() => { menu.style.opacity = '1'; menu.style.transform = 'translateY(0) scale(1)'; });
+
+      this.setupEventListeners();
+      this.dragInstance = Draggable.attach(menu, 'menu');
+
+      this._outsideHandler = (e) => {
+        if (!this.element) return;
+        if (!this.element.contains(e.target) && e.target !== document.getElementById('bf-pill')) {
+          this.toggle();
+        }
+      };
+      this._escapeHandler = (e) => { if (e.key === 'Escape') this.toggle(); };
+      document.addEventListener('mousedown', this._outsideHandler);
+      document.addEventListener('keydown', this._escapeHandler);
+    }
+
+    setupEventListeners() {
+      const sniperToggle = UIBuilder.createToggle(!!settings.get('sniperEnabled'), (state) => {
+        settings.set('sniperEnabled', state);
+        sniper.updateStatus();
+        if (pillButton) pillButton.updateBadge();
+      });
+      document.getElementById('bf-sniper-toggle').appendChild(sniperToggle.element);
+
+      const spritesToggle = UIBuilder.createToggle(!!settings.get('spritesEnabled'), (state) => {
+        settings.set('spritesEnabled', state);
+        if (state) spriteManager.refresh();
+        else spriteManager.destroyAll();
+      });
+      document.getElementById('bf-sprites-toggle').appendChild(spritesToggle.element);
+
+      const claimHolder = document.getElementById('bf-claim-startstop');
+      const startStopBtn = UIBuilder.createButton(settings.get('autoClaimRunning') ? 'Stop Auto-Claim' : 'Start Auto-Claim', () => {
+        const running = settings.get('autoClaimRunning');
+        if (running) {
+          autoClaim.stop();
+          startStopBtn.textContent = 'Start Auto-Claim';
+        } else {
+          autoClaim.start();
+          startStopBtn.textContent = 'Stop Auto-Claim';
+        }
+        if (pillButton) pillButton.updateBadge();
+      }, 'background:linear-gradient(90deg,#00bfa5,#00acc1);color:#012f2b;');
+      claimHolder.appendChild(startStopBtn);
+
+      const profileSelect = document.getElementById('bf-profile');
+      if (profileSelect) { profileSelect.value = settings.get('profile'); profileSelect.onchange = (e) => settings.set('profile', e.target.value); }
+      const themeSelect = document.getElementById('bf-theme');
+      if (themeSelect) { themeSelect.value = settings.get('theme'); themeSelect.onchange = (e) => { settings.set('theme', e.target.value); spriteManager.refresh(); }; }
+
+      const volumeSliderHolder = document.getElementById('bf-volume-slider');
+      if (volumeSliderHolder) volumeSliderHolder.appendChild(UIBuilder.createSlider(settings.get('volume'), (val) => settings.set('volume', val)));
+
+      const sizeHolder = document.getElementById('bf-size-slider');
+      const sizeDisplay = document.getElementById('bf-size-display');
+      if (sizeHolder) {
+        const sizeInput = document.createElement('input');
+        sizeInput.type = 'range';
+        sizeInput.min = '60';
+        sizeInput.max = '220';
+        sizeInput.value = settings.get('spriteSize') || DEFAULTS.spriteSize;
+        sizeInput.style.cssText = 'width:100%;cursor:pointer;height:6px;background:linear-gradient(90deg,#243447,#2b2f3a);border-radius:6px;';
+        const updateSizeDisplay = (v) => { if (sizeDisplay) sizeDisplay.textContent = v + 'px'; };
+        updateSizeDisplay(sizeInput.value);
+        sizeInput.oninput = (e) => {
+          const val = Number(e.target.value);
+          settings.set('spriteSize', val);
+          updateSizeDisplay(val);
+          spriteManager.refresh();
+        };
+        sizeHolder.appendChild(sizeInput);
+      }
+
+      const addSpriteUrlBtn = document.getElementById('bf-add-sprite-url');
+      const spriteUrlsHolder = document.getElementById('bf-sprite-urls');
+      if (addSpriteUrlBtn) {
+        addSpriteUrlBtn.onclick = () => {
+          const input = document.createElement('input');
+          input.type = 'url';
+          input.placeholder = 'https://file.garden/...';
+          input.style.cssText = 'width:100%;padding:8px;background:rgba(20,22,24,0.9);color:#dbeeea;border:1px solid rgba(255,255,255,0.03);border-radius:8px;font-size:11px;';
+          spriteUrlsHolder.appendChild(input);
+        };
+      }
+
+      const saveCustomThemeBtn = document.getElementById('bf-save-custom-theme');
+      if (saveCustomThemeBtn) {
+        saveCustomThemeBtn.onclick = () => {
+          const themeName = document.getElementById('bf-custom-theme-name').value;
+          if (!themeName) { alert('Please enter a theme name'); return; }
+          const urlInputs = Array.from(spriteUrlsHolder.querySelectorAll('input[type="url"]'));
+          const sprites = urlInputs.map(i => i.value).filter(v => v);
+          if (sprites.length === 0) { alert('Please add at least one image URL'); return; }
+          const customThemes = settings.get('customThemes') || {};
+          customThemes[themeName] = { name: themeName, sprites: sprites };
+          settings.set('customThemes', customThemes);
+          this.showToast('✓ Theme "' + themeName + '" saved!');
+          this.recreate();
+        };
+      }
+
+      const soundDropInput = document.getElementById('bf-sound-drop');
+      const soundClaimInput = document.getElementById('bf-sound-claim');
+      const soundTyInput = document.getElementById('bf-sound-ty');
+      const saveSoundsBtn = document.getElementById('bf-save-sounds');
+
+      const soundUrls = settings.get('soundUrls') || {};
+      if (soundDropInput) soundDropInput.value = soundUrls.drop || '';
+      if (soundClaimInput) soundClaimInput.value = soundUrls.claim || '';
+      if (soundTyInput) soundTyInput.value = soundUrls.ty || '';
+
+      if (saveSoundsBtn) {
+        saveSoundsBtn.onclick = () => {
+          const newUrls = {
+            drop: soundDropInput.value || DEFAULTS.soundUrls.drop,
+            claim: soundClaimInput.value || DEFAULTS.soundUrls.claim,
+            ty: soundTyInput.value || DEFAULTS.soundUrls.ty
+          };
+          settings.set('soundUrls', newUrls);
+          this.showToast('✓ Sounds saved!');
+        };
+      }
+
+      const resetStatsBtn = document.getElementById('bf-reset-stats');
+      const resetAllBtn = document.getElementById('bf-reset-all');
+
+      if (resetStatsBtn) {
+        resetStatsBtn.onclick = () => {
+          if (confirm('Reset all stats?')) {
+            settings.set('stats', DEFAULTS.stats);
+            settings.set('achievements', DEFAULTS.achievements);
+            this.showToast('✓ Stats reset');
+            this.recreate();
+          }
+        };
+      }
+
+      if (resetAllBtn) {
+        resetAllBtn.onclick = () => {
+          if (confirm('Reset ALL settings? This cannot be undone!')) {
+            Object.keys(DEFAULTS).forEach(k => settings.set(k, DEFAULTS[k]));
+            this.showToast('✓ All settings reset');
+            this.recreate();
+          }
+        };
+      }
+    }
+
+    toggle() {
+      if (this.isOpen && this.element) {
+        this.element.style.opacity = '0';
+        this.element.style.transform = 'translateY(6px) scale(0.98)';
+        setTimeout(() => {
+          if (this.element && this.element.parentNode) this.element.remove();
+          if (this.dragInstance) this.dragInstance.destroy();
+          this.element = null;
+        }, 260);
+        this.isOpen = false;
+        if (this._outsideHandler) document.removeEventListener('mousedown', this._outsideHandler);
+        if (this._escapeHandler) document.removeEventListener('keydown', this._escapeHandler);
+      } else {
+        this.create();
+        this.isOpen = true;
+      }
+      if (pillButton) pillButton.updateBadge();
+    }
+
+    updateClaimTimer() {
+      if (!this.element) return;
+      const timerEl = document.getElementById('bf-claim-timer');
+      if (!timerEl) return;
+      const nextTime = settings.get('nextClaimTime');
+      if (nextTime && nextTime > Date.now()) {
+        const seconds = Math.ceil((nextTime - Date.now()) / 1000);
+        const minutes = Math.floor(seconds / 60);
+        timerEl.textContent = 'Next claim in ' + minutes + 'm ' + (seconds % 60) + 's';
+      } else {
+        timerEl.textContent = 'Ready to claim';
+      }
+    }
+
+    showToast(msg, duration = 1800) {
+      const t = document.createElement('div');
+      t.textContent = msg;
+      t.style.cssText = 'position:fixed;left:50%;top:10%;transform:translateX(-50%);background:rgba(6,8,10,0.95);color:#bff4ea;padding:10px 14px;border-radius:10px;z-index:20000;box-shadow:0 8px 30px rgba(0,0,0,0.6);font-weight:700;opacity:0;transition:opacity 180ms ease, transform 260ms ease;';
+      document.body.appendChild(t);
+      requestAnimationFrame(() => { t.style.opacity = '1'; t.style.transform = 'translateX(-50%) translateY(0)'; });
+      setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translateX(-50%) translateY(-6px)'; setTimeout(() => { if (t.parentNode) t.remove(); }, 260); }, duration);
+    }
+
+    recreate() {
+      this.element = null;
+      this.isOpen = false;
+      this.create();
+      this.isOpen = true;
+    }
+  }
+  const menuManager = new MenuManager();
+
+  class SpriteManager {
+    constructor() { this.sprites = []; this.init(); }
+    init() { this.refresh(); }
+
+    generatePerimeterPositions(count, size) {
+      const w = window.innerWidth || 1200;
+      const h = window.innerHeight || 800;
+      const pad = 18 + Math.floor(size / 8);
+      const positions = [];
+
+      for (let i = 0; i < count; i++) {
+        const frac = i / count;
+        const perimeter = 2 * (w + h - 2 * pad - 2 * size);
+        const dist = frac * perimeter;
+
+        let x, y;
+        if (dist < w - 2 * pad - size) {
+          x = pad + dist;
+          y = pad;
+        } else if (dist < w - 2 * pad - size + h - 2 * pad - size) {
+          x = w - pad - size;
+          y = pad + (dist - (w - 2 * pad - size));
+        } else if (dist < 2 * (w - 2 * pad - size) + h - 2 * pad - size) {
+          x = w - pad - size - (dist - (w - 2 * pad - size + h - 2 * pad - size));
+          y = h - pad - size;
+        } else {
+          x = pad;
+          y = h - pad - size - (dist - (2 * (w - 2 * pad - size) + h - 2 * pad - size));
+        }
+
+        positions.push({ x: Math.max(pad, Math.min(w - size - pad, x)), y: Math.max(pad, Math.min(h - size - pad, y)) });
+      }
+
+      return positions;
+    }
+
+    refresh() {
+      if (!settings.get('spritesEnabled')) {
+        this.destroyAll();
+        return;
+      }
+
+      this.destroyAll();
+      const theme = settings.get('theme');
+      const customThemes = settings.get('customThemes') || {};
+      const builtInThemes = settings.get('builtInThemes') || {};
+      let spriteUrls = [];
+
+      if (customThemes[theme]) {
+        spriteUrls = customThemes[theme].sprites;
+      } else if (builtInThemes[theme]) {
+        spriteUrls = builtInThemes[theme].sprites;
+      } else if (THEMES[theme]) {
+        spriteUrls = THEMES[theme].sprites;
+      }
+
+      if (!spriteUrls || spriteUrls.length === 0) return;
+
+      const size = settings.get('spriteSize') || DEFAULTS.spriteSize;
+      const positionsStored = settings.get('spritePositions') || {};
+      const positions = this.generatePerimeterPositions(spriteUrls.length, size);
+      const newStored = {};
+
+      spriteUrls.forEach((url, index) => {
+        const key = 'sprite_' + theme + '_' + index;
+        let pos = positionsStored[key] || positions[index];
+        newStored[key] = pos;
+
+        const sprite = document.createElement('img');
+        sprite.src = url;
+        sprite.dataset.spriteKey = key;
+        sprite.style.cssText = `position:fixed;width:${size}px;height:${size}px;object-fit:contain;cursor:grab;user-select:none;z-index:5000;left:${pos.x}px;top:${pos.y}px;filter:drop-shadow(0 6px 18px rgba(2,15,20,0.6));border-radius:10px;`;
+        sprite.onerror = () => { sprite.style.opacity = '0.5'; };
+        sprite.onmouseenter = () => sprite.style.transform = 'translateY(-4px)';
+        sprite.onmouseleave = () => sprite.style.transform = 'translateY(0)';
+        document.body.appendChild(sprite);
+        Draggable.attach(sprite, key);
+        this.sprites.push(sprite);
+      });
+
+      settings.set('spritePositions', newStored);
+    }
+
+    destroyAll() {
+      this.sprites.forEach(s => { if (s.parentNode) s.remove(); });
+      this.sprites = [];
+    }
+  }
+  const spriteManager = new SpriteManager();
+
+  // ==================== UPDATED SNIPER WITH GLOBAL/VIP DETECTION ====================
+  class Sniper {
+    constructor() {
+      this.observer = null;
+      this.isRunning = false;
+      this._lastWinAt = 0;
+      this._lastClicked = {};
+      this.init();
+    }
+
+    init() { this.setupObserver(); }
+
+    setupObserver() {
+      if (this.observer) this.observer.disconnect();
+      this.observer = new MutationObserver(() => {
+        if (settings.get('sniperEnabled')) this.checkForButton();
+      });
+      this.observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+    }
+
+    checkForButton() {
+      if (!settings.get('sniperEnabled')) return;
+
+      const buttons = document.querySelectorAll('button, [role="button"], div[role="button"]');
+
+      for (const btn of buttons) {
+        try {
+          const text = (btn.textContent || '').toLowerCase();
+          const parentText = (btn.parentElement?.textContent || '').toLowerCase();
+
+          // Check if it's in Global or VIP room
+          const isRelevantRoom = parentText.includes('global') || parentText.includes('vip');
+
+          if ((text.includes('get coindrop') || text.includes('coindrop') || text.includes('get drop') || text.includes('claim'))
+              && isRelevantRoom) {
+
+            const btnId = btn.textContent + (btn.className || '');
+            if (!this._lastClicked[btnId] || Date.now() - this._lastClicked[btnId] > 8000) {
+              this.triggerSnipe(btn, btnId);
+            }
+            break;
+          }
+        } catch (e) {}
+      }
+    }
+
+    triggerSnipe(button, btnId) {
+      if (!settings.get('sniperEnabled')) return;
+
+      // 0.8 - 1.2 seconds delay
+      const delay = 800 + Math.random() * 400;
+      this._lastClicked[btnId] = Date.now();
+
+      console.log(`🕒 CoinDrop (Global/VIP) detected - claiming in ${delay.toFixed(0)}ms...`);
+
+      setTimeout(() => this.performNaturalClick(button), delay);
+    }
+
+    performNaturalClick(button) {
+      setTimeout(() => {
+        try {
+          HumanBehavior.createMouseEvent(button, 'mousemove');
+
+          if (Math.random() < 0.35) {
+            setTimeout(() => HumanBehavior.createMouseEvent(button, 'mousemove'), 60);
+          }
+
+          setTimeout(() => {
+            HumanBehavior.createMouseEvent(button, 'mouseenter');
+            setTimeout(() => {
+              button.click();
+              HumanBehavior.createMouseEvent(button, 'mouseleave');
+              Effects.createPulse(button);
+              audioManager.play('drop');
+              AchievementManager.addCoindropsSniped();
+
+              setTimeout(() => this.checkForWin(), 600);
+            }, 90);
+          }, 110);
+        } catch (e) {}
+      }, 50);
+    }
+
+    checkForWin() {
+      const bodyText = document.body.innerText || '';
+      if ((bodyText.includes('You Win') || bodyText.includes('YOU WIN') || bodyText.includes('won')) && Date.now() - this._lastWinAt > 5000) {
+        this._lastWinAt = Date.now();
+        AchievementManager.addCoinsWon();
+        Effects.showFireworks();
+        audioManager.play('ty');
+      }
+    }
+
+    updateStatus() {
+      if (settings.get('sniperEnabled')) {
+        this.setupObserver();
+      } else if (this.observer) {
+        this.observer.disconnect();
+      }
+      if (pillButton) pillButton.updateBadge();
+    }
+  }
+  const sniper = new Sniper();
+
+  class AutoClaim {
+    constructor() {
+      this.isRunning = false;
+      this._timeoutId = null;
+      this._lockKey = 'bf_lastTabOpenedAt';
+      this.COOLDOWN = 90 * 60 * 1000;
+    }
+
+    start() {
+      if (this.isRunning) return;
+      this.isRunning = true;
+      settings.set('autoClaimRunning', true);
+      console.log('[AutoClaim] Started');
+
+      const initialDelay = HumanBehavior.randomIdle(3000, 8000);
+      setTimeout(() => {
+        this.performClaim({ force: true });
+      }, initialDelay);
+    }
+
+    stop() {
+      this.isRunning = false;
+      settings.set('autoClaimRunning', false);
+      if (this._timeoutId) clearTimeout(this._timeoutId);
+    }
+
+    performClaim({ force = false } = {}) {
+      const lastTab = Storage.get(this._lockKey, 0);
+      const now = Date.now();
+      const timeSinceLastTab = now - lastTab;
+
+      if (!force && lastTab > 0 && timeSinceLastTab < this.COOLDOWN) {
+        const remainingMins = Math.ceil((this.COOLDOWN - timeSinceLastTab) / 60000);
+        console.log('[AutoClaim] BLOCKED - Wait ' + remainingMins + 'm');
+
+        if (this._timeoutId) clearTimeout(this._timeoutId);
+
+        const retryDelay = this.COOLDOWN - timeSinceLastTab + HumanBehavior.gaussianDelay(5000, 0.5);
+        this._timeoutId = setTimeout(() => {
+          if (this.isRunning) this.performClaim();
+        }, retryDelay);
+
+        return;
+      }
+
+      console.log('[AutoClaim] OPENING TAB');
+      Storage.set(this._lockKey, now);
+
+      const claimUrl = 'https://betfury.com/boxes/all?autoClaim=true';
+
+      const openDelay = Math.random() < 0.2 ? HumanBehavior.gaussianDelay(2000, 0.6) : HumanBehavior.gaussianDelay(500, 0.3);
+
+      setTimeout(() => {
+        try {
+          if (typeof GM_openInTab === 'function') {
+            GM_openInTab(claimUrl, { active: false });
+          } else {
+            window.open(claimUrl, '_blank');
+          }
+        } catch (e) {
+          window.open(claimUrl, '_blank');
+        }
+      }, openDelay);
+
+      if (this._timeoutId) clearTimeout(this._timeoutId);
+
+      const variation = this.COOLDOWN * (0.9 + Math.random() * 0.2);
+      this._timeoutId = setTimeout(() => {
+        if (this.isRunning) this.performClaim();
+      }, variation);
+
+      settings.set('nextClaimTime', now + variation);
+    }
+  }
+  const autoClaim = new AutoClaim();
+
+  function fakeMouseMove(element) {
+    if (!element) return;
+
+    const rect = element.getBoundingClientRect();
+    const targetX = rect.left + rect.width / 2;
+    const targetY = rect.top + rect.height / 2;
+
+    const currentX = window.lastMouseX || window.innerWidth / 2;
+    const currentY = window.lastMouseY || window.innerHeight / 2;
+
+    const paths = HumanBehavior.curvedMousePath(currentX, currentY, targetX, targetY, 300);
+
+    paths.forEach(pos => {
+      setTimeout(() => {
+        try {
+          const ev = new MouseEvent('mousemove', {
+            bubbles: true,
+            cancelable: true,
+            clientX: pos.x,
+            clientY: pos.y
+          });
+          element.dispatchEvent(ev);
+          window.lastMouseX = pos.x;
+          window.lastMouseY = pos.y;
+        } catch (e) {}
+      }, pos.delay);
+    });
+  }
+
+  class HorrorHuman {
+    constructor() {
+      if (window.location.href.includes('/boxes/all')) {
+        const initialPause = HumanBehavior.randomIdle(4000, 12000);
+        setTimeout(() => this.runHorrorHumanCycle(), initialPause);
+      }
+    }
+
+    runHorrorHumanCycle() {
+      console.log('🧠 Starting horror human cycle...');
+
+      const readDelay = HumanBehavior.randomIdle(3000, 7000);
+      setTimeout(() => {
+        console.log('🧠 Starting first withdraw click');
+        this.clickFirstWithdraw();
+      }, readDelay);
+    }
+
+    clickFirstWithdraw() {
+      const candidates = document.querySelectorAll('button, [role="button"]');
+      for (const btn of candidates) {
+        const text = (btn.textContent || '').trim().toLowerCase();
+        if (text.includes('withdraw') || text.includes('claim') || text.includes('get free')) {
+
+          fakeMouseMove(btn);
+
+          const humanDelay = HumanBehavior.naturalDelay(1200, 2800);
+          setTimeout(() => {
+            fakeMouseMove(btn);
+
+            if (Math.random() < 0.15) {
+              setTimeout(() => fakeMouseMove(btn), 150);
+            }
+
+            try {
+              btn.click();
+              audioManager.play('claim');
+              setTimeout(() => this.clickSecondWithdraw(), HumanBehavior.randomIdle(3000, 6000));
+            } catch (e) {}
+          }, humanDelay);
+          return;
+        }
+      }
+      setTimeout(() => this.clickSecondWithdraw(), HumanBehavior.randomIdle(2000, 5000));
+    }
+
+    clickSecondWithdraw() {
+      const candidates = document.querySelectorAll('button, [role="button"]');
+      for (const btn of candidates) {
+        const text = (btn.textContent || '').trim().toLowerCase();
+        if (text.includes('withdraw') || text.includes('confirm')) {
+          fakeMouseMove(btn);
+
+          const humanDelay = HumanBehavior.naturalDelay(1300, 2900);
+          setTimeout(() => {
+            fakeMouseMove(btn);
+
+            if (Math.random() < 0.1) {
+              setTimeout(() => fakeMouseMove(btn), 200);
+            }
+
+            try {
+              btn.click();
+              Effects.showFireworks();
+              AchievementManager.addBoxesClaimed();
+              setTimeout(() => this.closeTab(), HumanBehavior.randomIdle(2000, 4000));
+            } catch (e) {}
+          }, humanDelay);
+          return;
+        }
+      }
+      this.closeTab();
+    }
+
+    closeTab() {
+      setTimeout(() => window.close(), HumanBehavior.gaussianDelay(1500, 0.4));
+    }
+  }
+
+  const horrorHuman = new HorrorHuman();
+  window.BFHelper = { settings, autoClaim, sniper, spriteManager, menuManager, horrorHuman, AchievementManager, HumanBehavior };
+
+  function initializeScript() {
+    console.log('[BetFury Helper] Initializing core components v' + VERSION);
+
+    if (settings.get('sniperEnabled') === undefined) settings.set('sniperEnabled', true);
+    if (settings.get('autoClaimRunning') === undefined) settings.set('autoClaimRunning', false);
+    if (settings.get('spritesEnabled') === undefined) settings.set('spritesEnabled', true);
+
+    if (!pillButton) pillButton = new PillButton();
+    spriteManager.refresh();
+
+    const observer = new MutationObserver(() => {
+      if (!document.getElementById('bf-pill') && pillButton) pillButton.recreate();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.shiftKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        menuManager.toggle();
+      }
+    });
+
+    setInterval(() => menuManager.updateClaimTimer(), 1000);
+
+    console.log('[BetFury Helper] ✓ Ready! v' + VERSION);
+    console.log('[BetFury Helper] ✨ Global + VIP Sniper • Human Behavior • Achievements • Sprites • Stats');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializeScript);
+  } else {
+    initializeScript();
+  }
+
+})();
